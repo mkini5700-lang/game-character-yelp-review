@@ -74,6 +74,18 @@ function validate(line: string): void {
   if (/[^\x00-\x7F]/.test(line)) {
     fail("entry must be English ASCII text");
   }
+  // Four sentences, in rating-habit-sting order: the Yelp shape,
+  // locked so no beat can drift or duplicate.
+  const terminators = (line.match(/\./g) ?? []).length;
+  if (terminators !== 4) {
+    fail(`entry must be four sentences, found ${terminators} periods`);
+  }
+  const positions = [RATING_BEAT, HABIT_BEAT, STING_BEAT].map((b) =>
+    line.indexOf(b),
+  );
+  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
+    fail("entry beats are out of order");
+  }
 }
 
 function main(): void {
