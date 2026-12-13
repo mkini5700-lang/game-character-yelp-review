@@ -1,39 +1,37 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The review is built from three beats, each a named constant:
-// - the rating: one star, doing part of the joking before a word of
-//   complaint (the Yelp format working for the line);
-// - the habit: the player's concrete sins, named twice over — dying to
-//   the same skeleton 17 times, looting the shop bare, going AFK
-//   mid-boss (the brief's respawn-death and AFK habits, specific);
-// - the sting: the shopkeeper's own weary verdict — he respawns every
-//   morning, the player never learns. The pettiness is the character's:
-//   an NPC who has watched this hero fail forever and files a review.
-// One concrete habit, one voice, one sting, nothing wasted.
-const RATING_BEAT = "One star.";
-const HABIT_BEAT =
+// A Yelp review filed by the shopkeeper NPC, in three moves:
+// the rating does the joking before any complaint; the habit names
+// the player's sins concretely — the same skeleton, 17 deaths, the
+// shop looted bare, AFK mid-boss; and the sting is the shopkeeper's
+// own weary verdict, that he respawns every morning while the player
+// never learns. One voice, one habit, one sting, nothing wasted.
+const RATING = "One star.";
+const HABIT =
   "He has died to the same skeleton 17 times, loots my shop bare, then goes AFK mid-boss.";
-const STING_BEAT = "I respawn every morning. He never learns.";
+const STING = "I respawn every morning. He never learns.";
 
-function buildLine(): string {
-  return `${RATING_BEAT} ${HABIT_BEAT} ${STING_BEAT}`;
+const BEATS = [RATING, HABIT, STING] as const;
+
+function compose(): string {
+  return BEATS.join(" ");
 }
 
-// Entry gate: /output/entry.txt must be UTF-8 text of 1 to 199
-// characters, not only white space. This line is 138 chars.
+// The entry gate allows 1-199 characters of single-line UTF-8 text.
+// This entry is 138 characters.
 const MIN_CHARS = 1;
 const MAX_CHARS = 199;
 
-const LINE = buildLine();
+const ENTRY = compose();
 
 function fail(message: string): never {
   console.error(`error: ${message}`);
   process.exit(1);
 }
 
-function outputDir(): string {
-  return process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+function count(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
 }
 
 function validate(line: string): void {
@@ -46,11 +44,19 @@ function validate(line: string): void {
   if (line.trim().length === 0) {
     fail("entry must not be blank");
   }
-  if (!line.startsWith(`${RATING_BEAT} ${HABIT_BEAT} ${STING_BEAT}`)) {
-    fail("entry beats did not compose cleanly");
-  }
   if (line.includes("  ")) {
     fail("entry contains a double space");
+  }
+  // The three moves must appear once each, in rating-habit-sting
+  // order, joined by exactly one space.
+  for (const beat of BEATS) {
+    if (count(line, beat) !== 1) {
+      fail(`entry must contain each beat exactly once: ${beat}`);
+    }
+  }
+  const positions = BEATS.map((beat) => line.indexOf(beat));
+  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
+    fail("entry beats are out of order");
   }
   // Yelp format: the star rating opens the review.
   if (!line.startsWith("One star.")) {
@@ -80,25 +86,24 @@ function validate(line: string): void {
   if (terminators !== 4) {
     fail(`entry must be four sentences, found ${terminators} periods`);
   }
-  const positions = [RATING_BEAT, HABIT_BEAT, STING_BEAT].map((b) =>
-    line.indexOf(b),
-  );
-  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
-    fail("entry beats are out of order");
+  // Exactly two commas: the two pauses inside the habit beat, where
+  // the death toll gives way to the looting, and the looting to the
+  // AFK. No other beat pauses.
+  if (count(line, ",") !== 2) {
+    fail("entry must hold exactly two commas, inside the habit beat");
   }
 }
 
 function main(): void {
-  validate(LINE);
-  const dir = outputDir();
+  validate(ENTRY);
+  const dir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(dir, { recursive: true });
   const target = join(dir, "entry.txt");
-  writeFileSync(target, LINE, "utf8");
-  const written = readFileSync(target, "utf8");
-  if (written !== LINE) {
+  writeFileSync(target, ENTRY, "utf8");
+  if (readFileSync(target, "utf8") !== ENTRY) {
     fail("read-back mismatch: entry.txt does not hold the line");
   }
-  console.log(`wrote ${LINE.length} chars to ${target}`);
+  console.log(`wrote ${ENTRY.length} chars to ${target}`);
 }
 
 main();
